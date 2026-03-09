@@ -1,0 +1,225 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2868
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fnil\fcharset0 Menlo-Regular;}
+{\colortbl;\red255\green255\blue255;\red0\green0\blue255;\red255\green255\blue255;\red0\green0\blue0;
+\red0\green128\blue0;\red11\green79\blue121;\red43\green131\blue159;\red15\green104\blue160;\red163\green21\blue21;
+}
+{\*\expandedcolortbl;;\csgenericrgb\c0\c0\c100000;\csgenericrgb\c100000\c100000\c100000;\csgenericrgb\c0\c0\c0;
+\csgenericrgb\c0\c50200\c0;\csgenericrgb\c4314\c30980\c47451;\csgenericrgb\c16900\c51200\c62500;\csgenericrgb\c5882\c40784\c62745;\csgenericrgb\c63900\c8200\c8200;
+}
+\paperw11900\paperh16840\margl1440\margr1440\vieww12240\viewh17180\viewkind1
+\deftab543
+\pard\tx543\pardeftab543\partightenfactor0
+
+\f0\fs22 \cf2 \cb3 import\cf4  SwiftUI\
+\cf2 import\cf4  AVFoundation\
+\cf2 import\cf4  Combine\
+\
+\cf5 // --- 1. MOTOR MUSICAL CON NOTIFICACI\'d3N DE ESTADO ---\cf4 \
+\cf2 class\cf4  \cf6 MotorSincronizado\cf4 : \cf7 ObservableObject\cf4  \{\
+    \cf2 static\cf4  \cf2 let\cf4  \cf8 shared\cf4  = \cf7 MotorSincronizado\cf4 ()\
+    \
+    \cf2 private\cf4  \cf2 let\cf4  \cf8 engine\cf4  = \cf7 AVAudioEngine\cf4 ()\
+    \cf2 private\cf4  \cf2 let\cf4  \cf8 sampler\cf4  = \cf7 AVAudioUnitSampler\cf4 ()\
+    \cf2 private\cf4  \cf2 var\cf4  \cf8 displayLink\cf4 : \cf7 CADisplayLink\cf4 ?\
+    \
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 varianteActual\cf4 : \cf7 VarianteMI\cf4 ?\
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 indiceNotaActual\cf4 : \cf7 Int\cf4  = -1\
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 estaReproduciendo\cf4  = \cf2 false\cf4 \
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 contadorCiclo\cf4  = 0\
+    \
+    \cf2 private\cf4  \cf2 var\cf4  \cf8 cicloALanzar\cf4 : [\cf7 VarianteMI\cf4 ] = []\
+    \cf2 private\cf4  \cf2 var\cf4  \cf8 tiempoInicio\cf4 : \cf7 CFTimeInterval\cf4  = 0\
+    \cf2 private\cf4  \cf2 let\cf4  \cf8 duracionNota\cf4 : \cf7 CFTimeInterval\cf4  = 0.5\
+    \
+    \cf2 init\cf4 () \{\
+        \cf7 engine\cf4 .\cf7 attach\cf4 (\cf7 sampler\cf4 )\
+        \cf7 engine\cf4 .\cf7 connect\cf4 (\cf7 sampler\cf4 , \cf7 to\cf4 : \cf7 engine\cf4 .\cf7 mainMixerNode\cf4 , \cf7 format\cf4 : \cf2 nil\cf4 )\
+        \cf2 try\cf4 ? \cf7 engine\cf4 .\cf7 start\cf4 ()\
+        \cf2 try\cf4 ? \cf7 sampler\cf4 .\cf7 loadSoundBankInstrument\cf4 (\cf7 at\cf4 : \cf7 Bundle\cf4 .\cf7 main\cf4 .\cf7 bundleURL\cf4 , \cf7 program\cf4 : 21, \cf7 bankMSB\cf4 : 0x79, \cf7 bankLSB\cf4 : 0)\
+    \}\
+    \
+    \cf2 func\cf4  \cf8 iniciarCiclo\cf4 (\cf8 variantes\cf4 : [\cf7 VarianteMI\cf4 ]) \{\
+        \cf7 detener\cf4 ()\
+        \cf2 self\cf4 .\cf7 cicloALanzar\cf4  = variantes.\cf7 shuffled\cf4 ()\
+        \cf2 self\cf4 .\cf7 estaReproduciendo\cf4  = \cf2 true\cf4 \
+        \cf2 self\cf4 .\cf7 indiceNotaActual\cf4  = -1\
+        \
+        \cf7 displayLink\cf4  = \cf7 CADisplayLink\cf4 (\cf7 target\cf4 : \cf2 self\cf4 , \cf7 selector\cf4 : \cf2 #selector\cf4 (\cf7 actualizarFrame\cf4 ))\
+        \cf7 displayLink\cf4 ?.add(to: .\cf7 main\cf4 , forMode: .\cf7 common\cf4 )\
+        \cf7 tiempoInicio\cf4  = \cf7 CACurrentMediaTime\cf4 ()\
+    \}\
+    \
+    \cf2 @objc\cf4  \cf2 private\cf4  \cf2 func\cf4  \cf8 actualizarFrame\cf4 () \{\
+        \cf2 guard\cf4  \cf2 let\cf4  link = \cf7 displayLink\cf4  \cf2 else\cf4  \{ \cf2 return\cf4  \}\
+        \cf2 let\cf4  tiempoTranscurrido = link.\cf7 timestamp\cf4  - \cf7 tiempoInicio\cf4 \
+        \
+        \cf2 let\cf4  indiceGlobal = \cf7 Int\cf4 (tiempoTranscurrido / \cf7 duracionNota\cf4 )\
+        \cf2 let\cf4  totalNotas = \cf7 cicloALanzar\cf4 .\cf7 count\cf4  * 8\
+        \
+        \cf2 if\cf4  indiceGlobal >= totalNotas \{\
+            \cf7 detener\cf4 ()\
+            \cf2 return\cf4 \
+        \}\
+        \
+        \cf2 let\cf4  nuevoIndiceVariante = indiceGlobal / 8\
+        \cf2 let\cf4  nuevoIndiceNota = indiceGlobal % 8\
+        \
+        \cf2 if\cf4  nuevoIndiceNota != \cf7 indiceNotaActual\cf4  || (nuevoIndiceVariante + 1) != \cf7 contadorCiclo\cf4  \{\
+            DispatchQueue.\cf7 main\cf4 .\cf7 async\cf4  \{\
+                \cf2 self\cf4 .\cf7 indiceNotaActual\cf4  = nuevoIndiceNota\
+                \cf2 self\cf4 .\cf7 varianteActual\cf4  = \cf2 self\cf4 .\cf7 cicloALanzar\cf4 [nuevoIndiceVariante]\
+                \cf2 self\cf4 .\cf7 contadorCiclo\cf4  = nuevoIndiceVariante + 1\
+                \
+                \cf2 let\cf4  notaMIDI = \cf2 self\cf4 .\cf7 varianteActual\cf4 !.\cf7 notas\cf4 [nuevoIndiceNota]\
+                \cf2 self\cf4 .\cf7 sampler\cf4 .\cf7 startNote\cf4 (\cf7 UInt8\cf4 (notaMIDI), \cf7 withVelocity\cf4 : 85, \cf7 onChannel\cf4 : 0)\
+                \
+                DispatchQueue.\cf7 main\cf4 .\cf7 asyncAfter\cf4 (\cf7 deadline\cf4 : .\cf7 now\cf4 () + (\cf2 self\cf4 .\cf7 duracionNota\cf4  * 0.8)) \{\
+                    \cf2 self\cf4 .\cf7 sampler\cf4 .\cf7 stopNote\cf4 (\cf7 UInt8\cf4 (notaMIDI), \cf7 onChannel\cf4 : 0)\
+                \}\
+            \}\
+        \}\
+    \}\
+    \
+    \cf2 func\cf4  \cf8 detener\cf4 () \{\
+        \cf7 displayLink\cf4 ?.\cf7 invalidate\cf4 ()\
+        \cf7 displayLink\cf4  = \cf2 nil\cf4 \
+        DispatchQueue.\cf7 main\cf4 .\cf7 async\cf4  \{\
+            \cf2 self\cf4 .\cf7 estaReproduciendo\cf4  = \cf2 false\cf4 \
+            \cf2 self\cf4 .\cf7 indiceNotaActual\cf4  = -1\
+        \}\
+        \cf2 for\cf4  i \cf2 in\cf4  0...127 \{ \cf7 sampler\cf4 .\cf7 stopNote\cf4 (\cf7 UInt8\cf4 (i), \cf7 onChannel\cf4 : 0) \}\
+    \}\
+\}\
+\
+\cf5 // --- 2. MODELO DE DATOS ---\cf4 \
+\cf2 struct\cf4  \cf6 VarianteMI\cf4 : \cf7 Identifiable\cf4 , \cf7 Equatable\cf4  \{\
+    \cf2 let\cf4  \cf8 id\cf4  = \cf7 UUID\cf4 ()\
+    \cf2 let\cf4  \cf8 nombre\cf4 : \cf7 String\cf4 \
+    \cf2 let\cf4  \cf8 notas\cf4 : [\cf7 Int\cf4 ]\
+    \cf2 let\cf4  \cf8 hilera\cf4 : \cf7 Int\cf4 \
+\}\
+\
+\cf5 // --- 3. INTERFAZ ---\cf4 \
+\cf2 struct\cf4  \cf6 ContentView\cf4 : \cf7 View\cf4  \{\
+    \cf7 @StateObject\cf4  \cf2 private\cf4  \cf2 var\cf4  \cf8 motor\cf4  = \cf7 MotorSincronizado\cf4 .\cf7 shared\cf4 \
+    \cf7 @State\cf4  \cf2 private\cf4  \cf2 var\cf4  \cf8 listaBase\cf4 : [\cf7 VarianteMI\cf4 ] = []\
+\
+    \cf2 var\cf4  \cf8 body\cf4 : \cf2 some\cf4  \cf7 View\cf4  \{\
+        \cf7 VStack\cf4 (\cf7 spacing\cf4 : 20) \{\
+            \cf5 // CABECERA DE PROGRESO\cf4 \
+            \cf7 HStack\cf4  \{\
+                \cf7 Text\cf4 (\cf9 "CICLO DE ENTRENAMIENTO MI"\cf4 )\
+                    .\cf7 font\cf4 (.\cf7 headline\cf4 )\
+                \cf7 Spacer\cf4 ()\
+                \cf2 if\cf4  \cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  \{\
+                    \cf7 Text\cf4 (\cf9 "VARIANTE \cf4 \\(\cf7 motor\cf4 .\cf7 contadorCiclo\cf4 )\cf9  / 8"\cf4 )\
+                        .\cf7 font\cf4 (.\cf7 caption\cf4 ).\cf7 bold\cf4 ()\
+                        .\cf7 padding\cf4 (6).\cf7 background\cf4 (\cf7 Color\cf4 .\cf7 green\cf4 .\cf7 opacity\cf4 (0.2)).\cf7 cornerRadius\cf4 (8)\
+                \}\
+            \}\
+            .\cf7 padding\cf4 (.\cf7 horizontal\cf4 )\
+\
+            \cf2 if\cf4  \cf2 let\cf4  actual = \cf7 motor\cf4 .\cf7 varianteActual\cf4  \{\
+                \cf5 // PANEL DE IDENTIFICACI\'d3N DE VARIANTE\cf4 \
+                \cf7 VStack\cf4 (\cf7 spacing\cf4 : 10) \{\
+                    \cf7 Text\cf4 (actual.\cf7 nombre\cf4 )\
+                        .\cf7 font\cf4 (.\cf7 system\cf4 (\cf7 size\cf4 : 28, \cf7 weight\cf4 : .\cf7 black\cf4 ))\
+                        .\cf7 foregroundColor\cf4 (.\cf7 orange\cf4 )\
+                    \
+                    \cf7 Text\cf4 (\cf9 "HILERA INICIAL: \cf4 \\(actual.\cf7 hilera\cf4 )\cf9 "\cf4 )\
+                        .\cf7 font\cf4 (.\cf7 callout\cf4 ).\cf7 bold\cf4 ()\
+                \}\
+                .\cf7 frame\cf4 (\cf7 maxWidth\cf4 : .\cf7 infinity\cf4 )\
+                .\cf7 padding\cf4 ().\cf7 background\cf4 (\cf7 Color\cf4 .\cf7 secondary\cf4 .\cf7 opacity\cf4 (0.1)).\cf7 cornerRadius\cf4 (15)\
+\
+                \cf5 // VISUALIZADOR DE NOTAS (P5 en Azul, P7 en Verde)\cf4 \
+                \cf7 VStack\cf4 (\cf7 spacing\cf4 : 25) \{\
+                    \cf5 // BLOQUE 1\cf4 \
+                    \cf7 HStack\cf4 (\cf7 spacing\cf4 : 12) \{\
+                        \cf7 ForEach\cf4 (0..<4) \{ i \cf2 in\cf4 \
+                            \cf7 NotaVista\cf4 (\cf7 nota\cf4 : \cf7 formatearNota\cf4 (actual.\cf7 notas\cf4 [i]),\
+                                      \cf7 activo\cf4 : \cf7 motor\cf4 .\cf7 indiceNotaActual\cf4  == i,\
+                                      \cf7 color\cf4 : .\cf7 blue\cf4 )\
+                        \}\
+                    \}\
+                    \
+                    \cf7 Image\cf4 (\cf7 systemName\cf4 : \cf9 "arrow.down.forward.and.arrow.up.backward"\cf4 )\
+                        .\cf7 foregroundColor\cf4 (.\cf7 gray\cf4 ).\cf7 font\cf4 (.\cf7 caption\cf4 )\
+\
+                    \cf5 // BLOQUE 2\cf4 \
+                    \cf7 HStack\cf4 (\cf7 spacing\cf4 : 12) \{\
+                        \cf7 ForEach\cf4 (4..<8) \{ i \cf2 in\cf4 \
+                            \cf7 NotaVista\cf4 (\cf7 nota\cf4 : \cf7 formatearNota\cf4 (actual.\cf7 notas\cf4 [i]),\
+                                      \cf7 activo\cf4 : \cf7 motor\cf4 .\cf7 indiceNotaActual\cf4  == i,\
+                                      \cf7 color\cf4 : .\cf7 green\cf4 )\
+                        \}\
+                    \}\
+                \}\
+                .\cf7 padding\cf4 ().\cf7 frame\cf4 (\cf7 maxWidth\cf4 : .\cf7 infinity\cf4 ).\cf7 frame\cf4 (\cf7 height\cf4 : 220)\
+                .\cf7 background\cf4 (\cf7 Color\cf4 .\cf7 black\cf4 .\cf7 opacity\cf4 (0.03)).\cf7 cornerRadius\cf4 (20)\
+                .\cf7 overlay\cf4 (\cf7 RoundedRectangle\cf4 (\cf7 cornerRadius\cf4 : 20).\cf7 stroke\cf4 (\cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf7 Color\cf4 .\cf7 green\cf4  : \cf7 Color\cf4 .\cf7 orange\cf4 , \cf7 lineWidth\cf4 : 4))\
+            \}\
+\
+            \cf5 // CONTROLES\cf4 \
+            \cf7 HStack\cf4 (\cf7 spacing\cf4 : 20) \{\
+                \cf7 Button\cf4 (\cf7 action\cf4 : \cf7 prepararVariantes\cf4 ) \{\
+                    \cf7 Label\cf4 (\cf9 "GENERAR"\cf4 , \cf7 systemImage\cf4 : \cf9 "dice.fill"\cf4 )\
+                        .\cf7 frame\cf4 (\cf7 maxWidth\cf4 : .\cf7 infinity\cf4 ).\cf7 padding\cf4 ().\cf7 background\cf4 (\cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf7 Color\cf4 .\cf7 gray\cf4  : \cf7 Color\cf4 .\cf7 blue\cf4 ).\cf7 foregroundColor\cf4 (.\cf7 white\cf4 ).\cf7 cornerRadius\cf4 (12)\
+                \}.\cf7 disabled\cf4 (\cf7 motor\cf4 .\cf7 estaReproduciendo\cf4 )\
+\
+                \cf7 Button\cf4 (\cf7 action\cf4 : \{\
+                    \cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf7 motor\cf4 .\cf7 detener\cf4 () : \cf7 motor\cf4 .\cf7 iniciarCiclo\cf4 (\cf7 variantes\cf4 : \cf7 listaBase\cf4 )\
+                \}) \{\
+                    \cf7 Label\cf4 (\cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf9 "PAUSA"\cf4  : \cf9 "PLAY CICLO"\cf4 ,\
+                          \cf7 systemImage\cf4 : \cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf9 "pause.fill"\cf4  : \cf9 "play.fill"\cf4 )\
+                        .\cf7 frame\cf4 (\cf7 maxWidth\cf4 : .\cf7 infinity\cf4 ).\cf7 padding\cf4 ().\cf7 background\cf4 (\cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf7 Color\cf4 .\cf7 red\cf4  : \cf7 Color\cf4 .\cf7 green\cf4 ).\cf7 foregroundColor\cf4 (.\cf7 white\cf4 ).\cf7 cornerRadius\cf4 (12)\
+                \}\
+            \}\
+        \}\
+        .\cf7 padding\cf4 ()\
+        .\cf7 onAppear\cf4 (\cf7 perform\cf4 : \cf7 prepararVariantes\cf4 )\
+    \}\
+\
+    \cf2 func\cf4  \cf8 prepararVariantes\cf4 () \{\
+        \cf2 let\cf4  c4 = 60; \cf2 let\cf4  a3 = 57; \cf2 let\cf4  h = 1\
+        \cf2 let\cf4  bP5 = (0..<4).\cf7 map\cf4  \{ c4 + ($0 * 5) \}\
+        \cf2 let\cf4  bP7 = (0..<4).\cf7 map\cf4  \{ a3 + ($0 * 7) \}\
+\
+        \cf2 var\cf4  v: [\cf7 VarianteMI\cf4 ] = []\
+        v.\cf7 append\cf4 (\cf7 VarianteMI\cf4 (\cf7 nombre\cf4 : \cf9 "P5a - P7a"\cf4 , \cf7 notas\cf4 : bP5 + bP7, \cf7 hilera\cf4 : h))\
+        v.\cf7 append\cf4 (\cf7 VarianteMI\cf4 (\cf7 nombre\cf4 : \cf9 "P5d - P7d"\cf4 , \cf7 notas\cf4 : \cf7 Array\cf4 (bP5.reversed()) + \cf7 Array\cf4 (bP7.reversed()), \cf7 hilera\cf4 : h))\
+        v.\cf7 append\cf4 (\cf7 VarianteMI\cf4 (\cf7 nombre\cf4 : \cf9 "P5a - P7d"\cf4 , \cf7 notas\cf4 : bP5 + \cf7 Array\cf4 (bP7.reversed()), \cf7 hilera\cf4 : h))\
+        v.\cf7 append\cf4 (\cf7 VarianteMI\cf4 (\cf7 nombre\cf4 : \cf9 "P5d - P7a"\cf4 , \cf7 notas\cf4 : \cf7 Array\cf4 (bP5.reversed()) + bP7, \cf7 hilera\cf4 : h))\
+        \
+        v.\cf7 append\cf4 (\cf7 VarianteMI\cf4 (\cf7 nombre\cf4 : \cf9 "P7a - P5a"\cf4 , \cf7 notas\cf4 : bP7 + bP5, \cf7 hilera\cf4 : h))\
+        v.\cf7 append\cf4 (\cf7 VarianteMI\cf4 (\cf7 nombre\cf4 : \cf9 "P7d - P5d"\cf4 , \cf7 notas\cf4 : \cf7 Array\cf4 (bP7.reversed()) + \cf7 Array\cf4 (bP5.reversed()), \cf7 hilera\cf4 : h))\
+        v.\cf7 append\cf4 (\cf7 VarianteMI\cf4 (\cf7 nombre\cf4 : \cf9 "P7a - P5d"\cf4 , \cf7 notas\cf4 : bP7 + \cf7 Array\cf4 (bP5.reversed()), \cf7 hilera\cf4 : h))\
+        v.\cf7 append\cf4 (\cf7 VarianteMI\cf4 (\cf7 nombre\cf4 : \cf9 "P7d - P5a"\cf4 , \cf7 notas\cf4 : \cf7 Array\cf4 (bP7.reversed()) + bP5, \cf7 hilera\cf4 : h))\
+        \
+        \cf7 listaBase\cf4  = v\
+        \cf7 motor\cf4 .\cf7 varianteActual\cf4  = v[0]\
+    \}\
+\
+    \cf2 func\cf4  \cf8 formatearNota\cf4 (\cf8 _\cf4  n: \cf7 Int\cf4 ) -> \cf7 String\cf4  \{\
+        \cf2 let\cf4  nombres = [\cf9 "C"\cf4 , \cf9 "C#"\cf4 , \cf9 "D"\cf4 , \cf9 "D#"\cf4 , \cf9 "E"\cf4 , \cf9 "F"\cf4 , \cf9 "F#"\cf4 , \cf9 "G"\cf4 , \cf9 "G#"\cf4 , \cf9 "A"\cf4 , \cf9 "A#"\cf4 , \cf9 "B"\cf4 ]\
+        \cf2 return\cf4  \cf9 "\cf4 \\(nombres[(n % 12 + 12) % 12])\\((n / 12) - 1)\cf9 "\cf4 \
+    \}\
+\}\
+\
+\cf5 // Subvista para las notas individuales\cf4 \
+\cf2 struct\cf4  \cf6 NotaVista\cf4 : \cf7 View\cf4  \{\
+    \cf2 let\cf4  \cf8 nota\cf4 : \cf7 String\cf4 \
+    \cf2 let\cf4  \cf8 activo\cf4 : \cf7 Bool\cf4 \
+    \cf2 let\cf4  \cf8 color\cf4 : \cf7 Color\cf4 \
+    \
+    \cf2 var\cf4  \cf8 body\cf4 : \cf2 some\cf4  \cf7 View\cf4  \{\
+        \cf7 Text\cf4 (\cf7 nota\cf4 )\
+            .\cf7 font\cf4 (.\cf7 system\cf4 (\cf7 size\cf4 : \cf7 activo\cf4  ? 28 : 22, \cf7 weight\cf4 : .\cf7 bold\cf4 , \cf7 design\cf4 : .\cf7 monospaced\cf4 ))\
+            .\cf7 foregroundColor\cf4 (\cf7 activo\cf4  ? .\cf7 white\cf4  : \cf7 color\cf4 )\
+            .\cf7 frame\cf4 (\cf7 width\cf4 : 65, \cf7 height\cf4 : 60)\
+            .\cf7 background\cf4 (\cf7 activo\cf4  ? \cf7 color\cf4  : \cf7 Color\cf4 .\cf7 clear\cf4 )\
+            .\cf7 cornerRadius\cf4 (10)\
+            .\cf7 shadow\cf4 (\cf7 radius\cf4 : \cf7 activo\cf4  ? 5 : 0)\
+    \}\
+\}\
+}
