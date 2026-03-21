@@ -1,0 +1,643 @@
+{\rtf1\ansi\ansicpg1252\cocoartf2868
+\cocoatextscaling0\cocoaplatform0{\fonttbl\f0\fnil\fcharset0 Menlo-Regular;}
+{\colortbl;\red255\green255\blue255;\red0\green0\blue255;\red255\green255\blue255;\red0\green0\blue0;
+\red0\green128\blue0;\red11\green79\blue121;\red43\green131\blue159;\red15\green104\blue160;\red163\green21\blue21;
+}
+{\*\expandedcolortbl;;\csgenericrgb\c0\c0\c100000;\csgenericrgb\c100000\c100000\c100000;\csgenericrgb\c0\c0\c0;
+\csgenericrgb\c0\c50200\c0;\csgenericrgb\c4314\c30980\c47451;\csgenericrgb\c16900\c51200\c62500;\csgenericrgb\c5882\c40784\c62745;\csgenericrgb\c63900\c8200\c8200;
+}
+\paperw11900\paperh16840\margl1440\margr1440\vieww12580\viewh17520\viewkind1
+\deftab543
+\pard\tx543\pardeftab543\partightenfactor0
+
+\f0\fs22 \cf2 \cb3 import\cf4  SwiftUI\
+\cf2 import\cf4  AVFoundation\
+\cf2 import\cf4  Combine\
+\
+\cf5 // --- 1. MODELO DE DATOS ---\cf4 \
+\cf2 struct\cf4  \cf6 VarianteMI\cf4 : \cf7 Identifiable\cf4 , \cf7 Equatable\cf4  \{\
+    \cf2 let\cf4  \cf8 id\cf4  = \cf7 UUID\cf4 ()\
+    \cf2 let\cf4  \cf8 nombre\cf4 : \cf7 String\cf4 \
+    \cf2 let\cf4  \cf8 notas\cf4 : [\cf7 Int\cf4 ]\
+    \cf2 let\cf4  \cf8 hilera\cf4 : \cf7 Int\cf4 \
+\}\
+\
+\cf5 // --- 2. MOTOR DE AUDIO (SECUENCIADOR MAESTRO) ---\cf4 \
+\cf2 class\cf4  \cf6 MotorSincronizado\cf4 : \cf7 ObservableObject\cf4  \{\
+    \cf2 static\cf4  \cf2 let\cf4  \cf8 shared\cf4  = \cf7 MotorSincronizado\cf4 ()\
+    \cf2 private\cf4  \cf2 let\cf4  \cf8 engine\cf4  = \cf7 AVAudioEngine\cf4 ()\
+    \cf2 private\cf4  \cf2 let\cf4  \cf8 sampler\cf4  = \cf7 AVAudioUnitSampler\cf4 ()\
+    \
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 varianteActual\cf4 : \cf7 VarianteMI\cf4 ?\
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 indiceNotaActual\cf4 : \cf7 Int\cf4  = -1\
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 estaReproduciendo\cf4  = \cf2 false\cf4 \
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 contadorCiclo\cf4  = 0\
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 progresoGlobal\cf4 : \cf7 Int\cf4  = 0\
+    \
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 duracionNota\cf4 : \cf7 Double\cf4  = 0.2\
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 silenciosActivos\cf4  = \cf2 false\cf4 \
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 cantidadSilencios\cf4 : \cf7 Double\cf4  = 10\
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 segundosSilencioMax\cf4 : \cf7 Double\cf4  = 1.5\
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 silencioActual\cf4 : \cf7 Double\cf4  = 0.0\
+    \
+    \cf5 // Acentos perceptibles\cf4 \
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 cantidadAcentos\cf4 : \cf7 Double\cf4  = 10\
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 mapaAcentos\cf4 : \cf7 Set\cf4 <\cf7 Int\cf4 > = []\
+    \
+    \cf7 @Published\cf4  \cf2 var\cf4  \cf8 colorFondoCiclo\cf4 : \cf7 Color\cf4  = \cf7 Color\cf4 .\cf7 blue\cf4 .\cf7 opacity\cf4 (0.1)\
+\
+    \cf2 private\cf4  \cf2 var\cf4  \cf8 cicloALanzar\cf4 : [\cf7 VarianteMI\cf4 ] = []\
+    \cf2 private\cf4  \cf2 var\cf4  \cf8 mapaPausas\cf4 : [\cf7 Int\cf4 : \cf7 Double\cf4 ] = [:]\
+    \cf2 private\cf4  \cf2 var\cf4  \cf8 tareaActual\cf4 : \cf7 DispatchWorkItem\cf4 ?\
+    \
+    \cf2 var\cf4  \cf8 alFinalizarCiclo\cf4 : (() -> \cf7 Void\cf4 )?\
+\
+    \cf2 init\cf4 () \{\
+        \cf7 engine\cf4 .\cf7 attach\cf4 (\cf7 sampler\cf4 )\
+        \cf7 engine\cf4 .\cf7 connect\cf4 (\cf7 sampler\cf4 , \cf7 to\cf4 : \cf7 engine\cf4 .\cf7 mainMixerNode\cf4 , \cf7 format\cf4 : \cf2 nil\cf4 )\
+        \cf2 try\cf4 ? \cf7 engine\cf4 .\cf7 start\cf4 ()\
+        \cf5 // Cargamos Piano (Program 0) para m\'e1xima respuesta din\'e1mica\cf4 \
+        \cf2 try\cf4 ? \cf7 sampler\cf4 .\cf7 loadSoundBankInstrument\cf4 (\cf7 at\cf4 : \cf7 Bundle\cf4 .\cf7 main\cf4 .\cf7 bundleURL\cf4 , \cf7 program\cf4 : 0, \cf7 bankMSB\cf4 : 0x79, \cf7 bankLSB\cf4 : 0)\
+    \}\
+    \
+    \cf2 func\cf4  \cf8 cambiarColorAleatorio\cf4 () \{\
+        \cf2 let\cf4  colores: [\cf7 Color\cf4 ] = [.\cf7 blue\cf4 , .\cf7 purple\cf4 , .\cf7 green\cf4 , .\cf7 orange\cf4 , .\cf7 cyan\cf4 , .\cf7 indigo\cf4 , .\cf7 mint\cf4 ]\
+        DispatchQueue.\cf7 main\cf4 .\cf7 async\cf4  \{\
+            \cf2 self\cf4 .\cf7 colorFondoCiclo\cf4  = colores.\cf7 randomElement\cf4 ()?.\cf7 opacity\cf4 (0.12) ?? .\cf7 blue\cf4 .\cf7 opacity\cf4 (0.1)\
+        \}\
+    \}\
+    \
+    \cf2 func\cf4  \cf8 iniciarCiclo\cf4 (\cf8 variantes\cf4 : [\cf7 VarianteMI\cf4 ]) \{\
+        \cf7 detener\cf4 ()\
+        \cf2 self\cf4 .\cf7 cicloALanzar\cf4  = variantes\
+        \cf2 self\cf4 .\cf7 estaReproduciendo\cf4  = \cf2 true\cf4 \
+        \cf2 self\cf4 .\cf7 progresoGlobal\cf4  = 0\
+        \cf7 configurarAleatoriedad\cf4 (\cf7 total\cf4 : variantes.\cf7 count\cf4  * 8)\
+        \cf7 ejecutarPaso\cf4 (0)\
+    \}\
+    \
+    \cf2 private\cf4  \cf2 func\cf4  \cf8 configurarAleatoriedad\cf4 (\cf8 total\cf4 : \cf7 Int\cf4 ) \{\
+        \cf7 mapaPausas\cf4 .\cf7 removeAll\cf4 ()\
+        \cf7 mapaAcentos\cf4 .\cf7 removeAll\cf4 ()\
+        \
+        \cf5 // Configurar Silencios\cf4 \
+        \cf2 if\cf4  \cf7 silenciosActivos\cf4  && \cf7 cantidadSilencios\cf4  > 0 \{\
+            \cf2 var\cf4  posiciones = \cf7 Set\cf4 <\cf7 Int\cf4 >()\
+            \cf2 let\cf4  numSilencios = \cf7 min\cf4 (\cf7 Int\cf4 (\cf7 cantidadSilencios\cf4 ), total - 1)\
+            \cf2 while\cf4  posiciones.\cf7 count\cf4  < numSilencios \{ posiciones.\cf7 insert\cf4 (\cf7 Int\cf4 .\cf7 random\cf4 (\cf7 in\cf4 : 0..<total)) \}\
+            \cf2 for\cf4  pos \cf2 in\cf4  posiciones \{ \cf7 mapaPausas\cf4 [pos] = \cf7 Double\cf4 .\cf7 random\cf4 (\cf7 in\cf4 : 0.1...\cf7 segundosSilencioMax\cf4 ) \}\
+        \}\
+        \
+        \cf5 // Configurar Acentos\cf4 \
+        \cf2 if\cf4  \cf7 cantidadAcentos\cf4  > 0 \{\
+            \cf2 let\cf4  numAcentos = \cf7 min\cf4 (\cf7 Int\cf4 (\cf7 cantidadAcentos\cf4 ), total)\
+            \cf2 while\cf4  \cf7 mapaAcentos\cf4 .\cf7 count\cf4  < numAcentos \{ \cf7 mapaAcentos\cf4 .\cf7 insert\cf4 (\cf7 Int\cf4 .\cf7 random\cf4 (\cf7 in\cf4 : 0..<total)) \}\
+        \}\
+    \}\
+    \
+    \cf2 private\cf4  \cf2 func\cf4  \cf8 ejecutarPaso\cf4 (\cf8 _\cf4  indiceGlobal: \cf7 Int\cf4 ) \{\
+        \cf2 let\cf4  totalNotas = \cf7 cicloALanzar\cf4 .\cf7 count\cf4  * 8\
+        \cf2 guard\cf4  indiceGlobal < totalNotas, \cf7 estaReproduciendo\cf4  \cf2 else\cf4  \{\
+            DispatchQueue.\cf7 main\cf4 .\cf7 async\cf4  \{ \cf2 self\cf4 .\cf7 detener\cf4 (); \cf2 self\cf4 .\cf7 cambiarColorAleatorio\cf4 (); \cf2 self\cf4 .\cf7 alFinalizarCiclo\cf4 ?() \}\
+            \cf2 return\cf4 \
+        \}\
+        \
+        \cf2 let\cf4  vIdx = indiceGlobal / 8\
+        \cf2 let\cf4  nIdx = indiceGlobal % 8\
+        \cf2 let\cf4  pausaExtra = \cf7 mapaPausas\cf4 [indiceGlobal] ?? 0.0\
+        \cf2 let\cf4  tieneAcento = \cf7 mapaAcentos\cf4 .\cf7 contains\cf4 (indiceGlobal)\
+        \
+        DispatchQueue.\cf7 main\cf4 .\cf7 async\cf4  \{\
+            \cf2 self\cf4 .\cf7 varianteActual\cf4  = \cf2 self\cf4 .\cf7 cicloALanzar\cf4 [vIdx]\
+            \cf2 self\cf4 .\cf7 indiceNotaActual\cf4  = nIdx\
+            \cf2 self\cf4 .\cf7 contadorCiclo\cf4  = vIdx + 1\
+            \cf2 self\cf4 .\cf7 progresoGlobal\cf4  = indiceGlobal + 1\
+            \cf2 self\cf4 .\cf7 silencioActual\cf4  = pausaExtra\
+        \}\
+        \
+        \cf2 let\cf4  notaMIDI = \cf7 cicloALanzar\cf4 [vIdx].\cf7 notas\cf4 [nIdx]\
+        \cf5 // Din\'e1mica extrema para que el acento sea perceptible (60 vs 127)\cf4 \
+        \cf2 let\cf4  velocidad: \cf7 UInt8\cf4  = tieneAcento ? 127 : 60\
+        \cf7 sampler\cf4 .\cf7 startNote\cf4 (\cf7 UInt8\cf4 (notaMIDI), \cf7 withVelocity\cf4 : velocidad, \cf7 onChannel\cf4 : 0)\
+        \
+        DispatchQueue.\cf7 global\cf4 (\cf7 qos\cf4 : .\cf7 userInteractive\cf4 ).\cf7 asyncAfter\cf4 (\cf7 deadline\cf4 : .\cf7 now\cf4 () + (\cf7 duracionNota\cf4  * 0.9)) \{\
+            \cf2 self\cf4 .\cf7 sampler\cf4 .\cf7 stopNote\cf4 (\cf7 UInt8\cf4 (notaMIDI), \cf7 onChannel\cf4 : 0)\
+        \}\
+        \
+        \cf2 let\cf4  tiempoTotalEspera = \cf7 duracionNota\cf4  + pausaExtra\
+        \cf7 tareaActual\cf4  = \cf7 DispatchWorkItem\cf4  \{ [\cf2 weak\cf4  \cf2 self\cf4 ] \cf2 in\cf4  \cf2 self\cf4 ?.\cf7 ejecutarPaso\cf4 (indiceGlobal + 1) \}\
+        DispatchQueue.\cf7 global\cf4 (\cf7 qos\cf4 : .\cf7 userInteractive\cf4 ).\cf7 asyncAfter\cf4 (\cf7 deadline\cf4 : .\cf7 now\cf4 () + tiempoTotalEspera, \cf7 execute\cf4 : \cf7 tareaActual\cf4 !)\
+    \}\
+    \
+    \cf2 func\cf4  \cf8 detener\cf4 () \{\
+        \cf7 tareaActual\cf4 ?.\cf7 cancel\cf4 (); \cf7 estaReproduciendo\cf4  = \cf2 false\cf4 \
+        DispatchQueue.\cf7 main\cf4 .\cf7 async\cf4  \{ \cf2 self\cf4 .\cf7 indiceNotaActual\cf4  = -1; \cf2 self\cf4 .\cf7 contadorCiclo\cf4  = 0; \cf2 self\cf4 .\cf7 progresoGlobal\cf4  = 0 \}\
+        \cf2 for\cf4  i \cf2 in\cf4  0...127 \{ \cf7 sampler\cf4 .\cf7 stopNote\cf4 (\cf7 UInt8\cf4 (i), \cf7 onChannel\cf4 : 0) \}\
+    \}\
+\}\
+\
+\cf5 // --- 3. INTERFAZ PRINCIPAL ---\cf4 \
+\cf2 struct\cf4  \cf6 ContentView\cf4 : \cf7 View\cf4  \{\
+    \cf7 @StateObject\cf4  \cf2 private\cf4  \cf2 var\cf4  \cf8 motor\cf4  = \cf7 MotorSincronizado\cf4 .\cf7 shared\cf4 \
+    \cf7 @State\cf4  \cf2 private\cf4  \cf2 var\cf4  \cf8 listaBase\cf4 : [\cf7 VarianteMI\cf4 ] = []\
+    \cf7 @State\cf4  \cf2 private\cf4  \cf2 var\cf4  \cf8 fileUrl\cf4 : \cf7 URL\cf4 ?\
+    \cf7 @State\cf4  \cf2 private\cf4  \cf2 var\cf4  \cf8 mostrandoShare\cf4  = \cf2 false\cf4 \
+    \cf7 @State\cf4  \cf2 private\cf4  \cf2 var\cf4  \cf8 copiadoExitoso\cf4  = \cf2 false\cf4 \
+    \
+    \cf2 var\cf4  \cf8 body\cf4 : \cf2 some\cf4  \cf7 View\cf4  \{\
+        \cf7 ScrollView\cf4  \{\
+            \cf7 VStack\cf4 (\cf7 spacing\cf4 : 25) \{\
+                \cf7 HStack\cf4  \{\
+                    \cf7 Text\cf4 (\cf9 "SISTEMA MI"\cf4 ).\cf7 font\cf4 (.\cf7 title\cf4 .\cf7 bold\cf4 ())\
+                    \cf7 Spacer\cf4 ()\
+                    \cf7 Text\cf4 (\cf9 "\cf4 \\(\cf7 motor\cf4 .\cf7 progresoGlobal\cf4 )\cf9  / 64"\cf4 ).\cf7 font\cf4 (.\cf7 system\cf4 (.\cf7 title3\cf4 , \cf7 design\cf4 : .\cf7 monospaced\cf4 )).\cf7 bold\cf4 ()\
+                        .\cf7 padding\cf4 (8).\cf7 background\cf4 (\cf7 motor\cf4 .\cf7 colorFondoCiclo\cf4 .\cf7 opacity\cf4 (0.3)).\cf7 cornerRadius\cf4 (8)\
+                \}\
+                \
+                \cf2 if\cf4  \cf2 let\cf4  actual = \cf7 motor\cf4 .\cf7 varianteActual\cf4  \{\
+                    \cf7 VStack\cf4 (\cf7 alignment\cf4 : .\cf7 leading\cf4 , \cf7 spacing\cf4 : 12) \{\
+                        \cf7 HStack\cf4  \{\
+                            \cf7 colorearNombre\cf4 (actual.\cf7 nombre\cf4 ).\cf7 font\cf4 (.\cf7 title3\cf4 ).\cf7 bold\cf4 ()\
+                            \cf7 Spacer\cf4 ()\
+                            \cf7 Text\cf4 (\cf9 "BLOQUE \cf4 \\(\cf7 motor\cf4 .\cf7 contadorCiclo\cf4 )\cf9  / 8"\cf4 ).\cf7 bold\cf4 ()\
+                        \}\
+                        \cf7 HStack\cf4  \{\
+                            \cf7 Text\cf4 (\cf9 "HILERA INICIAL: \cf4 \\(actual.\cf7 hilera\cf4 )\cf9 "\cf4 ).\cf7 font\cf4 (.\cf7 headline\cf4 )\
+                            \cf7 Circle\cf4 ().\cf7 fill\cf4 (\cf7 colorParaHilera\cf4 (actual.\cf7 hilera\cf4 )).\cf7 frame\cf4 (\cf7 width\cf4 : 15, \cf7 height\cf4 : 15)\
+                        \}\
+                    \}.\cf7 padding\cf4 ().\cf7 background\cf4 (\cf7 motor\cf4 .\cf7 colorFondoCiclo\cf4 ).\cf7 cornerRadius\cf4 (12)\
+                \
+                    \cf7 VStack\cf4 (\cf7 spacing\cf4 : 15) \{\
+                        \cf7 HStack\cf4 (\cf7 spacing\cf4 : 5) \{\
+                            \cf7 ForEach\cf4 (0..<4) \{ i \cf2 in\cf4 \
+                                \cf2 let\cf4  idxG = ((\cf7 motor\cf4 .\cf7 contadorCiclo\cf4  - 1) * 8) + i\
+                                \cf7 NotaCelda\cf4 (\cf7 nota\cf4 : \cf7 formatear\cf4 (actual.\cf7 notas\cf4 [i]),\
+                                          \cf7 activo\cf4 : \cf7 motor\cf4 .\cf7 indiceNotaActual\cf4  == i,\
+                                          \cf7 color\cf4 : \cf7 colorPorDireccion\cf4 (actual.\cf7 nombre\cf4 , \cf7 bloque\cf4 : 1),\
+                                          \cf7 acentuada\cf4 : \cf7 motor\cf4 .\cf7 mapaAcentos\cf4 .\cf7 contains\cf4 (idxG))\
+                            \}\
+                        \}\
+                        \cf7 Divider\cf4 ().\cf7 background\cf4 (\cf7 colorParaHilera\cf4 (actual.\cf7 hilera\cf4 ))\
+                        \cf7 HStack\cf4 (\cf7 spacing\cf4 : 5) \{\
+                            \cf7 ForEach\cf4 (4..<8) \{ i \cf2 in\cf4 \
+                                \cf2 let\cf4  idxG = ((\cf7 motor\cf4 .\cf7 contadorCiclo\cf4  - 1) * 8) + i\
+                                \cf7 NotaCelda\cf4 (\cf7 nota\cf4 : \cf7 formatear\cf4 (actual.\cf7 notas\cf4 [i]),\
+                                          \cf7 activo\cf4 : \cf7 motor\cf4 .\cf7 indiceNotaActual\cf4  == i,\
+                                          \cf7 color\cf4 : \cf7 colorPorDireccion\cf4 (actual.\cf7 nombre\cf4 , \cf7 bloque\cf4 : 2),\
+                                          \cf7 acentuada\cf4 : \cf7 motor\cf4 .\cf7 mapaAcentos\cf4 .\cf7 contains\cf4 (idxG))\
+                            \}\
+                        \}\
+                    \}.\cf7 padding\cf4 ().\cf7 background\cf4 (\cf7 Color\cf4 .\cf7 black\cf4 .\cf7 opacity\cf4 (0.03)).\cf7 cornerRadius\cf4 (15)\
+                    .\cf7 overlay\cf4 (\cf7 RoundedRectangle\cf4 (\cf7 cornerRadius\cf4 : 15).\cf7 stroke\cf4 (\cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf7 colorParaHilera\cf4 (actual.\cf7 hilera\cf4 ) : \cf7 Color\cf4 .\cf7 orange\cf4 , \cf7 lineWidth\cf4 : 6))\
+                \}\
+                \
+                \cf7 VStack\cf4 (\cf7 alignment\cf4 : .\cf7 leading\cf4 , \cf7 spacing\cf4 : 15) \{\
+                    \cf7 VStack\cf4 (\cf7 alignment\cf4 : .\cf7 leading\cf4 , \cf7 spacing\cf4 : 5) \{\
+                        \cf7 Text\cf4 (\cf9 "Acentos Aleatorios: \cf4 \\(\cf7 Int\cf4 (\cf7 motor\cf4 .\cf7 cantidadAcentos\cf4 ))\cf9 "\cf4 ).\cf7 font\cf4 (.\cf7 headline\cf4 )\
+                        \cf7 Slider\cf4 (\cf7 value\cf4 : \cf7 $motor\cf4 .\cf7 cantidadAcentos\cf4 , \cf7 in\cf4 : 0...40, \cf7 step\cf4 : 1)\
+                    \}\
+                    \cf7 Divider\cf4 ()\
+                    \cf7 Toggle\cf4 (\cf9 "Silencios Intercalados"\cf4 , \cf7 isOn\cf4 : \cf7 $motor\cf4 .\cf7 silenciosActivos\cf4 ).\cf7 font\cf4 (.\cf7 headline\cf4 )\
+                    \cf2 if\cf4  \cf7 motor\cf4 .\cf7 silenciosActivos\cf4  \{\
+                        \cf7 VStack\cf4 (\cf7 alignment\cf4 : .\cf7 leading\cf4 ) \{\
+                            \cf7 Text\cf4 (\cf9 "Cantidad: \cf4 \\(\cf7 Int\cf4 (\cf7 motor\cf4 .\cf7 cantidadSilencios\cf4 ))\cf9 "\cf4 ).\cf7 font\cf4 (.\cf7 caption\cf4 ).\cf7 bold\cf4 ()\
+                            \cf7 Slider\cf4 (\cf7 value\cf4 : \cf7 $motor\cf4 .\cf7 cantidadSilencios\cf4 , \cf7 in\cf4 : 0...40, \cf7 step\cf4 : 1)\
+                            \cf7 Text\cf4 (\cf9 "Pausa M\'e1x: \cf4 \\(\cf7 motor\cf4 .\cf7 segundosSilencioMax\cf4 , specifier: \cf9 "%.2f"\cf4 )\cf9 s"\cf4 ).\cf7 font\cf4 (.\cf7 caption\cf4 ).\cf7 bold\cf4 ()\
+                            \cf7 Slider\cf4 (\cf7 value\cf4 : \cf7 $motor\cf4 .\cf7 segundosSilencioMax\cf4 , \cf7 in\cf4 : 0.1...3.0, \cf7 step\cf4 : 0.1)\
+                        \}\
+                    \}\
+                    \cf7 Divider\cf4 ()\
+                    \cf7 VStack\cf4 (\cf7 alignment\cf4 : .\cf7 leading\cf4 ) \{\
+                        \cf7 Text\cf4 (\cf9 "Velocidad de Nota: \cf4 \\(\cf7 motor\cf4 .\cf7 duracionNota\cf4 , specifier: \cf9 "%.2f"\cf4 )\cf9 s"\cf4 ).\cf7 font\cf4 (.\cf7 caption\cf4 ).\cf7 bold\cf4 ()\
+                        \cf7 Slider\cf4 (\cf7 value\cf4 : \cf7 $motor\cf4 .\cf7 duracionNota\cf4 , \cf7 in\cf4 : 0.05...0.8, \cf7 step\cf4 : 0.01)\
+                    \}\
+                    \
+                    \cf7 HStack\cf4 (\cf7 spacing\cf4 : 10) \{\
+                        \cf7 Button\cf4 (\cf9 "GUARDAR TXT"\cf4 ) \{ \cf7 exportarTodo\cf4 () \}.\cf7 frame\cf4 (\cf7 maxWidth\cf4 : .\cf7 infinity\cf4 ).\cf7 padding\cf4 ().\cf7 background\cf4 (\cf7 Color\cf4 .\cf7 purple\cf4 ).\cf7 foregroundColor\cf4 (.\cf7 white\cf4 ).\cf7 cornerRadius\cf4 (12)\
+                        \cf7 Button\cf4 (\cf7 copiadoExitoso\cf4  ? \cf9 "\'a1OK!"\cf4  : \cf9 "COPIAR CODE"\cf4 ) \{ \cf7 copiarCodigo\cf4 () \}.\cf7 frame\cf4 (\cf7 maxWidth\cf4 : .\cf7 infinity\cf4 ).\cf7 padding\cf4 ().\cf7 background\cf4 (\cf7 copiadoExitoso\cf4  ? \cf7 Color\cf4 .\cf7 green\cf4  : \cf7 Color\cf4 .\cf7 blue\cf4 ).\cf7 foregroundColor\cf4 (.\cf7 white\cf4 ).\cf7 cornerRadius\cf4 (12)\
+                    \}\
+                \}.\cf7 padding\cf4 ().\cf7 background\cf4 (\cf7 Color\cf4 .\cf7 secondary\cf4 .\cf7 opacity\cf4 (0.05)).\cf7 cornerRadius\cf4 (12)\
+                \
+                \cf7 HStack\cf4 (\cf7 spacing\cf4 : 15) \{\
+                    \cf7 Button\cf4 (\cf7 action\cf4 : \{ \cf7 motor\cf4 .\cf7 cambiarColorAleatorio\cf4 (); \cf7 generarCiclo\cf4 () \}) \{\
+                        \cf7 VStack\cf4  \{ \cf7 Image\cf4 (\cf7 systemName\cf4 : \cf9 "dice.fill"\cf4 ); \cf7 Text\cf4 (\cf9 "GENERAR"\cf4 ) \}.\cf7 frame\cf4 (\cf7 maxWidth\cf4 : .\cf7 infinity\cf4 ).\cf7 padding\cf4 ().\cf7 background\cf4 (.\cf7 blue\cf4 ).\cf7 foregroundColor\cf4 (.\cf7 white\cf4 ).\cf7 cornerRadius\cf4 (12)\
+                    \}.\cf7 disabled\cf4 (\cf7 motor\cf4 .\cf7 estaReproduciendo\cf4 )\
+                    \cf7 Button\cf4 (\cf7 action\cf4 : \{ \cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf7 motor\cf4 .\cf7 detener\cf4 () : \cf7 motor\cf4 .\cf7 iniciarCiclo\cf4 (\cf7 variantes\cf4 : \cf7 listaBase\cf4 ) \}) \{\
+                        \cf7 VStack\cf4  \{ \cf7 Image\cf4 (\cf7 systemName\cf4 : \cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf9 "stop.fill"\cf4  : \cf9 "play.fill"\cf4 ); \cf7 Text\cf4 (\cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf9 "STOP"\cf4  : \cf9 "PLAY"\cf4 ) \}.\cf7 frame\cf4 (\cf7 maxWidth\cf4 : .\cf7 infinity\cf4 ).\cf7 padding\cf4 ().\cf7 background\cf4 (\cf7 motor\cf4 .\cf7 estaReproduciendo\cf4  ? \cf7 Color\cf4 .\cf7 red\cf4  : \cf7 Color\cf4 .\cf7 green\cf4 ).\cf7 foregroundColor\cf4 (.\cf7 white\cf4 ).\cf7 cornerRadius\cf4 (12)\
+                    \}\
+                \}\
+            \}.\cf7 padding\cf4 ()\
+        \}\
+        .\cf7 onAppear\cf4  \{ \cf7 motor\cf4 .\cf7 alFinalizarCiclo\cf4  = \{ \cf7 generarCiclo\cf4 (); \cf7 motor\cf4 .\cf7 iniciarCiclo\cf4 (\cf7 variantes\cf4 : \cf7 listaBase\cf4 ) \}; \cf7 generarCiclo\cf4 () \}\
+        .\cf7 sheet\cf4 (\cf7 isPresented\cf4 : \cf7 $mostrandoShare\cf4 ) \{ \cf2 if\cf4  \cf2 let\cf4  url = \cf7 fileUrl\cf4  \{ \cf7 ShareSheet\cf4 (\cf7 activityItems\cf4 : [url]) \} \}\
+    \}\
+    \
+    \cf5 // --- L\'d3GICA MUSICAL MI ---\cf4 \
+\
+    \cf2 func\cf4  \cf8 generarCiclo\cf4 () \{\
+        \cf2 var\cf4  nuevas: [\cf7 VarianteMI\cf4 ] = []; \cf2 var\cf4  nBase = \cf7 Int\cf4 .\cf7 random\cf4 (\cf7 in\cf4 : 55...65)\
+        \cf2 let\cf4  estructuras = [\cf9 "P5a-P7a"\cf4 , \cf9 "P5d-P7d"\cf4 , \cf9 "P5a-P7d"\cf4 , \cf9 "P5d-P7a"\cf4 , \cf9 "P7a-P5a"\cf4 , \cf9 "P7d-P5d"\cf4 , \cf9 "P7a-P5d"\cf4 , \cf9 "P7d-P5a"\cf4 ].\cf7 shuffled\cf4 ()\
+        \cf2 for\cf4  i \cf2 in\cf4  0..<8 \{\
+            \cf2 let\cf4  mod = (nBase % 12 + 12) % 12; \cf2 let\cf4  h = [0, 3, 6, 9].\cf7 contains\cf4 (mod) ? 1 : ([1, 4, 7, 10].\cf7 contains\cf4 (mod) ? 2 : 3)\
+            nuevas.\cf7 append\cf4 (\cf7 VarianteMI\cf4 (\cf7 nombre\cf4 : estructuras[i], \cf7 notas\cf4 : \cf7 calcularNotas\cf4 (nBase, estructuras[i]), \cf7 hilera\cf4 : h))\
+            nBase += (h == 1 ? [1, -2].\cf7 randomElement\cf4 ()! : (h == 3 ? [-1, 2].\cf7 randomElement\cf4 ()! : [1, -1, 2, -2].\cf7 randomElement\cf4 ()!))\
+        \}\
+        \cf7 listaBase\cf4  = nuevas; \cf7 motor\cf4 .\cf7 varianteActual\cf4  = nuevas[0]\
+    \}\
+\
+    \cf2 func\cf4  \cf8 calcularNotas\cf4 (\cf8 _\cf4  nBase: \cf7 Int\cf4 , \cf8 _\cf4  nombre: \cf7 String\cf4 ) -> [\cf7 Int\cf4 ] \{\
+        \cf2 let\cf4  nP5 = (0..<4).\cf7 map\cf4  \{ nBase + ($0 * 5) \}\
+        \cf2 let\cf4  nP7 = (0..<4).\cf7 map\cf4  \{ (nBase - 3) + ($0 * 7) \}\
+        \cf2 let\cf4  nP7_i = (0..<4).\cf7 map\cf4  \{ nBase + ($0 * 7) \}\
+        \cf2 let\cf4  nP5_i = (0..<4).\cf7 map\cf4  \{ (nBase + 3) + ($0 * 5) \}\
+        \cf2 switch\cf4  nombre \{\
+        \cf2 case\cf4  \cf9 "P5a-P7a"\cf4 : \cf2 return\cf4  nP5 + nP7\
+        \cf2 case\cf4  \cf9 "P5d-P7d"\cf4 : \cf2 return\cf4  \cf7 Array\cf4 (nP5.reversed()) + \cf7 Array\cf4 (nP7.reversed())\
+        \cf2 case\cf4  \cf9 "P5a-P7d"\cf4 : \cf2 return\cf4  nP5 + \cf7 Array\cf4 (nP7.reversed())\
+        \cf2 case\cf4  \cf9 "P5d-P7a"\cf4 : \cf2 return\cf4  \cf7 Array\cf4 (nP5.reversed()) + nP7\
+        \cf2 case\cf4  \cf9 "P7a-P5a"\cf4 : \cf2 return\cf4  nP7_i + nP5_i\
+        \cf2 case\cf4  \cf9 "P7d-P5d"\cf4 : \cf2 return\cf4  \cf7 Array\cf4 (nP7_i.reversed()) + \cf7 Array\cf4 (nP5_i.reversed())\
+        \cf2 case\cf4  \cf9 "P7a-P5d"\cf4 : \cf2 return\cf4  nP7_i + \cf7 Array\cf4 (nP5_i.reversed())\
+        \cf2 case\cf4  \cf9 "P7d-P5a"\cf4 : \cf2 return\cf4  \cf7 Array\cf4 (nP7_i.reversed()) + nP5_i\
+        \cf2 default\cf4 : \cf2 return\cf4  nP5 + nP7\
+        \}\
+    \}\
+\
+    \cf2 func\cf4  \cf8 formatear\cf4 (\cf8 _\cf4  n: \cf7 Int\cf4 ) -> \cf7 String\cf4  \{\
+        \cf2 let\cf4  nombres = [\cf9 "C"\cf4 , \cf9 "C#"\cf4 , \cf9 "D"\cf4 , \cf9 "D#"\cf4 , \cf9 "E"\cf4 , \cf9 "F"\cf4 , \cf9 "F#"\cf4 , \cf9 "G"\cf4 , \cf9 "G#"\cf4 , \cf9 "A"\cf4 , \cf9 "A#"\cf4 , \cf9 "B"\cf4 ]\
+        \cf2 return\cf4  \cf9 "\cf4 \\(nombres[(n % 12 + 12) % 12])\\((n / 12) - 1)\cf9 "\cf4 \
+    \}\
+    \
+    \cf2 func\cf4  \cf8 colorParaHilera\cf4 (\cf8 _\cf4  h: \cf7 Int\cf4 ) -> \cf7 Color\cf4  \{ \cf2 switch\cf4  h \{ \cf2 case\cf4  1: \cf2 return\cf4  .\cf7 red\cf4 ; \cf2 case\cf4  2: \cf2 return\cf4  .\cf7 gray\cf4 ; \cf2 default\cf4 : \cf2 return\cf4  .\cf7 blue\cf4  \} \}\
+    \cf2 func\cf4  \cf8 colorearNombre\cf4 (\cf8 _\cf4  n: \cf7 String\cf4 ) -> \cf7 Text\cf4  \{\
+        \cf2 var\cf4  t = \cf7 Text\cf4 (\cf9 ""\cf4 ); \cf2 let\cf4  partes = n.\cf7 components\cf4 (\cf7 separatedBy\cf4 : \cf9 "-"\cf4 )\
+        \cf2 for\cf4  (idx, p) \cf2 in\cf4  partes.\cf7 enumerated\cf4 () \{\
+            \cf2 for\cf4  char \cf2 in\cf4  p \{\
+                \cf2 let\cf4  s = \cf7 String\cf4 (char); \cf2 let\cf4  color: \cf7 Color\cf4  = (s == \cf9 "7"\cf4  || s == \cf9 "d"\cf4 ) ? .\cf7 red\cf4  : ((s == \cf9 "5"\cf4  || s == \cf9 "a"\cf4 ) ? .green : .\cf7 primary\cf4 )\
+                t = t + \cf7 Text\cf4 (s).\cf7 foregroundColor\cf4 (color)\
+            \}\
+            \cf2 if\cf4  idx == 0 \{ t = t + \cf7 Text\cf4 (\cf9 "-"\cf4 ).\cf7 foregroundColor\cf4 (.\cf7 orange\cf4 ) \}\
+        \}\
+        \cf2 return\cf4  t\
+    \}\
+    \cf2 func\cf4  \cf8 colorPorDireccion\cf4 (\cf8 _\cf4  n: \cf7 String\cf4 , \cf8 bloque\cf4 : \cf7 Int\cf4 ) -> \cf7 Color\cf4  \{ n.\cf7 components\cf4 (\cf7 separatedBy\cf4 : \cf9 "-"\cf4 )[bloque - 1].\cf7 contains\cf4 (\cf9 "a"\cf4 ) ? .\cf7 green\cf4  : .\cf7 red\cf4  \}\
+    \
+    \cf2 func\cf4  \cf8 copiarCodigo\cf4 () \{\
+        \cf7 UIPasteboard\cf4 .\cf7 general\cf4 .\cf7 string\cf4  = \cf7 CodigoFuenteRepo\cf4 .\cf7 textoCompleto\cf4 \
+        \cf7 withAnimation\cf4  \{ \cf7 copiadoExitoso\cf4  = \cf2 true\cf4  \}\
+        DispatchQueue.\cf7 main\cf4 .\cf7 asyncAfter\cf4 (\cf7 deadline\cf4 : .\cf7 now\cf4 () + 2) \{ \cf7 copiadoExitoso\cf4  = \cf2 false\cf4  \}\
+    \}\
+    \
+    \cf2 func\cf4  \cf8 exportarTodo\cf4 () \{\
+        \cf2 let\cf4  url = \cf7 FileManager\cf4 .\cf7 default\cf4 .\cf7 temporaryDirectory\cf4 .\cf7 appendingPathComponent\cf4 (\cf9 "Sesion_MI.txt"\cf4 )\
+        \cf2 var\cf4  con = \cf9 "--- SESI\'d3N SISTEMA MI ---\\n\\n"\cf4 \
+        \cf2 for\cf4  (idx, v) \cf2 in\cf4  \cf7 listaBase\cf4 .\cf7 enumerated\cf4 () \{ con += \cf9 "\cf4 \\(idx+1)\cf9 . \cf4 \\(v.\cf7 nombre\cf4 )\cf9  [H\cf4 \\(v.\cf7 hilera\cf4 )\cf9 ] -> \cf4 \\(v.\cf7 notas\cf4 .\cf7 map\cf4 \{\cf7 formatear\cf4 ($0)\}.\cf7 joined\cf4 (\cf7 separator\cf4 : \cf9 " "\cf4 ))\cf9 \\n"\cf4  \}\
+        \cf2 try\cf4 ? con.\cf7 write\cf4 (\cf7 to\cf4 : url, \cf7 atomically\cf4 : \cf2 true\cf4 , \cf7 encoding\cf4 : .\cf7 utf8\cf4 )\
+        \cf2 self\cf4 .\cf7 fileUrl\cf4  = url; \cf2 self\cf4 .\cf7 mostrandoShare\cf4  = \cf2 true\cf4 \
+    \}\
+\}\
+\
+\cf5 // --- 4. COMPONENTES ---\cf4 \
+\
+\cf2 struct\cf4  \cf6 NotaCelda\cf4 : \cf7 View\cf4  \{\
+    \cf2 let\cf4  \cf8 nota\cf4 : \cf7 String\cf4 ; \cf2 let\cf4  \cf8 activo\cf4 : \cf7 Bool\cf4 ; \cf2 let\cf4  \cf8 color\cf4 : \cf7 Color\cf4 ; \cf2 let\cf4  \cf8 acentuada\cf4 : \cf7 Bool\cf4 \
+    \cf2 var\cf4  \cf8 body\cf4 : \cf2 some\cf4  \cf7 View\cf4  \{\
+        \cf7 Text\cf4 (\cf7 nota\cf4 )\
+            .\cf7 font\cf4 (.\cf7 system\cf4 (\cf7 size\cf4 : \cf7 activo\cf4  ? 18 : 14, \cf7 weight\cf4 : \cf7 acentuada\cf4  ? .\cf7 heavy\cf4  : .\cf7 bold\cf4 , \cf7 design\cf4 : .\cf7 monospaced\cf4 ))\
+            .\cf7 foregroundColor\cf4 (\cf7 activo\cf4  ? .\cf7 white\cf4  : (\cf7 acentuada\cf4  ? \cf7 color\cf4 .\cf7 opacity\cf4 (0.8) : \cf7 color\cf4 ))\
+            .\cf7 frame\cf4 (\cf7 maxWidth\cf4 : .\cf7 infinity\cf4 ).\cf7 frame\cf4 (\cf7 height\cf4 : 40)\
+            .\cf7 background\cf4 (\cf7 activo\cf4  ? \cf7 color\cf4  : (\cf7 acentuada\cf4  ? \cf7 color\cf4 .\cf7 opacity\cf4 (0.1) : \cf7 Color\cf4 .\cf7 clear\cf4 ))\
+            .\cf7 cornerRadius\cf4 (8)\
+            .\cf7 overlay\cf4 (\
+                \cf7 RoundedRectangle\cf4 (\cf7 cornerRadius\cf4 : 8)\
+                    .\cf7 stroke\cf4 (\cf7 acentuada\cf4  ? \cf7 Color\cf4 .\cf7 white\cf4 .\cf7 opacity\cf4 (0.6) : \cf7 Color\cf4 .\cf7 clear\cf4 , \cf7 lineWidth\cf4 : \cf7 acentuada\cf4  ? 2 : 0)\
+            )\
+            .\cf7 scaleEffect\cf4 (\cf7 acentuada\cf4  && \cf7 activo\cf4  ? 1.15 : 1.0)\
+    \}\
+\}\
+\
+\cf2 struct\cf4  \cf6 ShareSheet\cf4 : \cf7 UIViewControllerRepresentable\cf4  \{\
+    \cf2 var\cf4  \cf8 activityItems\cf4 : [\cf2 Any\cf4 ]\
+    \cf2 func\cf4  \cf8 makeUIViewController\cf4 (\cf8 context\cf4 : \cf7 Context\cf4 ) -> \cf7 UIActivityViewController\cf4  \{ \cf7 UIActivityViewController\cf4 (\cf7 activityItems\cf4 : \cf7 activityItems\cf4 , \cf7 applicationActivities\cf4 : \cf2 nil\cf4 ) \}\
+    \cf2 func\cf4  \cf8 updateUIViewController\cf4 (\cf8 _\cf4  ui: \cf7 UIActivityViewController\cf4 , \cf8 context\cf4 : \cf7 Context\cf4 ) \{\}\
+\}\
+\
+\cf2 struct\cf4  \cf6 CodigoFuenteRepo\cf4  \{\
+    \cf2 static\cf4  \cf2 var\cf4  \cf8 textoCompleto\cf4 : \cf7 String\cf4  \{\
+        \cf2 return\cf4  \cf9 ##"""\cf4 \
+\cf9         import SwiftUI\cf4 \
+\cf9         import AVFoundation\cf4 \
+\cf9         import Combine\cf4 \
+\
+\cf9         // --- 1. MODELO DE DATOS ---\cf4 \
+\cf9         struct VarianteMI: Identifiable, Equatable \{\cf4 \
+\cf9             let id = UUID()\cf4 \
+\cf9             let nombre: String\cf4 \
+\cf9             let notas: [Int]\cf4 \
+\cf9             let hilera: Int\cf4 \
+\cf9         \}\cf4 \
+\
+\cf9         // --- 2. MOTOR DE AUDIO (SECUENCIADOR MAESTRO) ---\cf4 \
+\cf9         class MotorSincronizado: ObservableObject \{\cf4 \
+\cf9             static let shared = MotorSincronizado()\cf4 \
+\cf9             private let engine = AVAudioEngine()\cf4 \
+\cf9             private let sampler = AVAudioUnitSampler()\cf4 \
+\cf9             \cf4 \
+\cf9             @Published var varianteActual: VarianteMI?\cf4 \
+\cf9             @Published var indiceNotaActual: Int = -1\cf4 \
+\cf9             @Published var estaReproduciendo = false\cf4 \
+\cf9             @Published var contadorCiclo = 0\cf4 \
+\cf9             @Published var progresoGlobal: Int = 0\cf4 \
+\cf9             \cf4 \
+\cf9             @Published var duracionNota: Double = 0.2\cf4 \
+\cf9             @Published var silenciosActivos = false\cf4 \
+\cf9             @Published var cantidadSilencios: Double = 10\cf4 \
+\cf9             @Published var segundosSilencioMax: Double = 1.5\cf4 \
+\cf9             @Published var silencioActual: Double = 0.0\cf4 \
+\cf9             \cf4 \
+\cf9             // Acentos perceptibles\cf4 \
+\cf9             @Published var cantidadAcentos: Double = 10\cf4 \
+\cf9             @Published var mapaAcentos: Set<Int> = []\cf4 \
+\cf9             \cf4 \
+\cf9             @Published var colorFondoCiclo: Color = Color.blue.opacity(0.1)\cf4 \
+\
+\cf9             private var cicloALanzar: [VarianteMI] = []\cf4 \
+\cf9             private var mapaPausas: [Int: Double] = [:]\cf4 \
+\cf9             private var tareaActual: DispatchWorkItem?\cf4 \
+\cf9             \cf4 \
+\cf9             var alFinalizarCiclo: (() -> Void)?\cf4 \
+\
+\cf9             init() \{\cf4 \
+\cf9                 engine.attach(sampler)\cf4 \
+\cf9                 engine.connect(sampler, to: engine.mainMixerNode, format: nil)\cf4 \
+\cf9                 try? engine.start()\cf4 \
+\cf9                 // Cargamos Piano (Program 0) para m\'e1xima respuesta din\'e1mica\cf4 \
+\cf9                 try? sampler.loadSoundBankInstrument(at: Bundle.main.bundleURL, program: 0, bankMSB: 0x79, bankLSB: 0)\cf4 \
+\cf9             \}\cf4 \
+\cf9             \cf4 \
+\cf9             func cambiarColorAleatorio() \{\cf4 \
+\cf9                 let colores: [Color] = [.blue, .purple, .green, .orange, .cyan, .indigo, .mint]\cf4 \
+\cf9                 DispatchQueue.main.async \{\cf4 \
+\cf9                     self.colorFondoCiclo = colores.randomElement()?.opacity(0.12) ?? .blue.opacity(0.1)\cf4 \
+\cf9                 \}\cf4 \
+\cf9             \}\cf4 \
+\cf9             \cf4 \
+\cf9             func iniciarCiclo(variantes: [VarianteMI]) \{\cf4 \
+\cf9                 detener()\cf4 \
+\cf9                 self.cicloALanzar = variantes\cf4 \
+\cf9                 self.estaReproduciendo = true\cf4 \
+\cf9                 self.progresoGlobal = 0\cf4 \
+\cf9                 configurarAleatoriedad(total: variantes.count * 8)\cf4 \
+\cf9                 ejecutarPaso(0)\cf4 \
+\cf9             \}\cf4 \
+\cf9             \cf4 \
+\cf9             private func configurarAleatoriedad(total: Int) \{\cf4 \
+\cf9                 mapaPausas.removeAll()\cf4 \
+\cf9                 mapaAcentos.removeAll()\cf4 \
+\cf9                 \cf4 \
+\cf9                 // Configurar Silencios\cf4 \
+\cf9                 if silenciosActivos && cantidadSilencios > 0 \{\cf4 \
+\cf9                     var posiciones = Set<Int>()\cf4 \
+\cf9                     let numSilencios = min(Int(cantidadSilencios), total - 1)\cf4 \
+\cf9                     while posiciones.count < numSilencios \{ posiciones.insert(Int.random(in: 0..<total)) \}\cf4 \
+\cf9                     for pos in posiciones \{ mapaPausas[pos] = Double.random(in: 0.1...segundosSilencioMax) \}\cf4 \
+\cf9                 \}\cf4 \
+\cf9                 \cf4 \
+\cf9                 // Configurar Acentos\cf4 \
+\cf9                 if cantidadAcentos > 0 \{\cf4 \
+\cf9                     let numAcentos = min(Int(cantidadAcentos), total)\cf4 \
+\cf9                     while mapaAcentos.count < numAcentos \{ mapaAcentos.insert(Int.random(in: 0..<total)) \}\cf4 \
+\cf9                 \}\cf4 \
+\cf9             \}\cf4 \
+\cf9             \cf4 \
+\cf9             private func ejecutarPaso(_ indiceGlobal: Int) \{\cf4 \
+\cf9                 let totalNotas = cicloALanzar.count * 8\cf4 \
+\cf9                 guard indiceGlobal < totalNotas, estaReproduciendo else \{\cf4 \
+\cf9                     DispatchQueue.main.async \{ self.detener(); self.cambiarColorAleatorio(); self.alFinalizarCiclo?() \}\cf4 \
+\cf9                     return\cf4 \
+\cf9                 \}\cf4 \
+\cf9                 \cf4 \
+\cf9                 let vIdx = indiceGlobal / 8\cf4 \
+\cf9                 let nIdx = indiceGlobal % 8\cf4 \
+\cf9                 let pausaExtra = mapaPausas[indiceGlobal] ?? 0.0\cf4 \
+\cf9                 let tieneAcento = mapaAcentos.contains(indiceGlobal)\cf4 \
+\cf9                 \cf4 \
+\cf9                 DispatchQueue.main.async \{\cf4 \
+\cf9                     self.varianteActual = self.cicloALanzar[vIdx]\cf4 \
+\cf9                     self.indiceNotaActual = nIdx\cf4 \
+\cf9                     self.contadorCiclo = vIdx + 1\cf4 \
+\cf9                     self.progresoGlobal = indiceGlobal + 1\cf4 \
+\cf9                     self.silencioActual = pausaExtra\cf4 \
+\cf9                 \}\cf4 \
+\cf9                 \cf4 \
+\cf9                 let notaMIDI = cicloALanzar[vIdx].notas[nIdx]\cf4 \
+\cf9                 // Din\'e1mica extrema para que el acento sea perceptible (60 vs 127)\cf4 \
+\cf9                 let velocidad: UInt8 = tieneAcento ? 127 : 60\cf4 \
+\cf9                 sampler.startNote(UInt8(notaMIDI), withVelocity: velocidad, onChannel: 0)\cf4 \
+\cf9                 \cf4 \
+\cf9                 DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + (duracionNota * 0.9)) \{\cf4 \
+\cf9                     self.sampler.stopNote(UInt8(notaMIDI), onChannel: 0)\cf4 \
+\cf9                 \}\cf4 \
+\cf9                 \cf4 \
+\cf9                 let tiempoTotalEspera = duracionNota + pausaExtra\cf4 \
+\cf9                 tareaActual = DispatchWorkItem \{ [weak self] in self?.ejecutarPaso(indiceGlobal + 1) \}\cf4 \
+\cf9                 DispatchQueue.global(qos: .userInteractive).asyncAfter(deadline: .now() + tiempoTotalEspera, execute: tareaActual!)\cf4 \
+\cf9             \}\cf4 \
+\cf9             \cf4 \
+\cf9             func detener() \{\cf4 \
+\cf9                 tareaActual?.cancel(); estaReproduciendo = false\cf4 \
+\cf9                 DispatchQueue.main.async \{ self.indiceNotaActual = -1; self.contadorCiclo = 0; self.progresoGlobal = 0 \}\cf4 \
+\cf9                 for i in 0...127 \{ sampler.stopNote(UInt8(i), onChannel: 0) \}\cf4 \
+\cf9             \}\cf4 \
+\cf9         \}\cf4 \
+\
+\cf9         // --- 3. INTERFAZ PRINCIPAL ---\cf4 \
+\cf9         struct ContentView: View \{\cf4 \
+\cf9             @StateObject private var motor = MotorSincronizado.shared\cf4 \
+\cf9             @State private var listaBase: [VarianteMI] = []\cf4 \
+\cf9             @State private var fileUrl: URL?\cf4 \
+\cf9             @State private var mostrandoShare = false\cf4 \
+\cf9             @State private var copiadoExitoso = false\cf4 \
+\cf9             \cf4 \
+\cf9             var body: some View \{\cf4 \
+\cf9                 ScrollView \{\cf4 \
+\cf9                     VStack(spacing: 25) \{\cf4 \
+\cf9                         HStack \{\cf4 \
+\cf9                             Text("SISTEMA MI").font(.title.bold())\cf4 \
+\cf9                             Spacer()\cf4 \
+\cf9                             Text("\\(motor.progresoGlobal) / 64").font(.system(.title3, design: .monospaced)).bold()\cf4 \
+\cf9                                 .padding(8).background(motor.colorFondoCiclo.opacity(0.3)).cornerRadius(8)\cf4 \
+\cf9                         \}\cf4 \
+\cf9                         \cf4 \
+\cf9                         if let actual = motor.varianteActual \{\cf4 \
+\cf9                             VStack(alignment: .leading, spacing: 12) \{\cf4 \
+\cf9                                 HStack \{\cf4 \
+\cf9                                     colorearNombre(actual.nombre).font(.title3).bold()\cf4 \
+\cf9                                     Spacer()\cf4 \
+\cf9                                     Text("BLOQUE \\(motor.contadorCiclo) / 8").bold()\cf4 \
+\cf9                                 \}\cf4 \
+\cf9                                 HStack \{\cf4 \
+\cf9                                     Text("HILERA INICIAL: \\(actual.hilera)").font(.headline)\cf4 \
+\cf9                                     Circle().fill(colorParaHilera(actual.hilera)).frame(width: 15, height: 15)\cf4 \
+\cf9                                 \}\cf4 \
+\cf9                             \}.padding().background(motor.colorFondoCiclo).cornerRadius(12)\cf4 \
+\cf9                         \cf4 \
+\cf9                             VStack(spacing: 15) \{\cf4 \
+\cf9                                 HStack(spacing: 5) \{\cf4 \
+\cf9                                     ForEach(0..<4) \{ i in\cf4 \
+\cf9                                         let idxG = ((motor.contadorCiclo - 1) * 8) + i\cf4 \
+\cf9                                         NotaCelda(nota: formatear(actual.notas[i]), \cf4 \
+\cf9                                                   activo: motor.indiceNotaActual == i, \cf4 \
+\cf9                                                   color: colorPorDireccion(actual.nombre, bloque: 1),\cf4 \
+\cf9                                                   acentuada: motor.mapaAcentos.contains(idxG))\cf4 \
+\cf9                                     \}\cf4 \
+\cf9                                 \}\cf4 \
+\cf9                                 Divider().background(colorParaHilera(actual.hilera))\cf4 \
+\cf9                                 HStack(spacing: 5) \{\cf4 \
+\cf9                                     ForEach(4..<8) \{ i in\cf4 \
+\cf9                                         let idxG = ((motor.contadorCiclo - 1) * 8) + i\cf4 \
+\cf9                                         NotaCelda(nota: formatear(actual.notas[i]), \cf4 \
+\cf9                                                   activo: motor.indiceNotaActual == i, \cf4 \
+\cf9                                                   color: colorPorDireccion(actual.nombre, bloque: 2),\cf4 \
+\cf9                                                   acentuada: motor.mapaAcentos.contains(idxG))\cf4 \
+\cf9                                     \}\cf4 \
+\cf9                                 \}\cf4 \
+\cf9                             \}.padding().background(Color.black.opacity(0.03)).cornerRadius(15)\cf4 \
+\cf9                             .overlay(RoundedRectangle(cornerRadius: 15).stroke(motor.estaReproduciendo ? colorParaHilera(actual.hilera) : Color.orange, lineWidth: 6))\cf4 \
+\cf9                         \}\cf4 \
+\cf9                         \cf4 \
+\cf9                         VStack(alignment: .leading, spacing: 15) \{\cf4 \
+\cf9                             VStack(alignment: .leading, spacing: 5) \{\cf4 \
+\cf9                                 Text("Acentos Aleatorios: \\(Int(motor.cantidadAcentos))").font(.headline)\cf4 \
+\cf9                                 Slider(value: $motor.cantidadAcentos, in: 0...40, step: 1)\cf4 \
+\cf9                             \}\cf4 \
+\cf9                             Divider()\cf4 \
+\cf9                             Toggle("Silencios Intercalados", isOn: $motor.silenciosActivos).font(.headline)\cf4 \
+\cf9                             if motor.silenciosActivos \{\cf4 \
+\cf9                                 VStack(alignment: .leading) \{\cf4 \
+\cf9                                     Text("Cantidad: \\(Int(motor.cantidadSilencios))").font(.caption).bold()\cf4 \
+\cf9                                     Slider(value: $motor.cantidadSilencios, in: 0...40, step: 1)\cf4 \
+\cf9                                     Text("Pausa M\'e1x: \\(motor.segundosSilencioMax, specifier: "%.2f")s").font(.caption).bold()\cf4 \
+\cf9                                     Slider(value: $motor.segundosSilencioMax, in: 0.1...3.0, step: 0.1)\cf4 \
+\cf9                                 \}\cf4 \
+\cf9                             \}\cf4 \
+\cf9                             Divider()\cf4 \
+\cf9                             VStack(alignment: .leading) \{\cf4 \
+\cf9                                 Text("Velocidad de Nota: \\(motor.duracionNota, specifier: "%.2f")s").font(.caption).bold()\cf4 \
+\cf9                                 Slider(value: $motor.duracionNota, in: 0.05...0.8, step: 0.01)\cf4 \
+\cf9                             \}\cf4 \
+\cf9                             \cf4 \
+\cf9                             HStack(spacing: 10) \{\cf4 \
+\cf9                                 Button("GUARDAR TXT") \{ exportarTodo() \}.frame(maxWidth: .infinity).padding().background(Color.purple).foregroundColor(.white).cornerRadius(12)\cf4 \
+\cf9                                 Button(copiadoExitoso ? "\'a1OK!" : "COPIAR CODE") \{ copiarCodigo() \}.frame(maxWidth: .infinity).padding().background(copiadoExitoso ? Color.green : Color.blue).foregroundColor(.white).cornerRadius(12)\cf4 \
+\cf9                             \}\cf4 \
+\cf9                         \}.padding().background(Color.secondary.opacity(0.05)).cornerRadius(12)\cf4 \
+\cf9                         \cf4 \
+\cf9                         HStack(spacing: 15) \{\cf4 \
+\cf9                             Button(action: \{ motor.cambiarColorAleatorio(); generarCiclo() \}) \{\cf4 \
+\cf9                                 VStack \{ Image(systemName: "dice.fill"); Text("GENERAR") \}.frame(maxWidth: .infinity).padding().background(.blue).foregroundColor(.white).cornerRadius(12)\cf4 \
+\cf9                             \}.disabled(motor.estaReproduciendo)\cf4 \
+\cf9                             Button(action: \{ motor.estaReproduciendo ? motor.detener() : motor.iniciarCiclo(variantes: listaBase) \}) \{\cf4 \
+\cf9                                 VStack \{ Image(systemName: motor.estaReproduciendo ? "stop.fill" : "play.fill"); Text(motor.estaReproduciendo ? "STOP" : "PLAY") \}.frame(maxWidth: .infinity).padding().background(motor.estaReproduciendo ? Color.red : Color.green).foregroundColor(.white).cornerRadius(12)\cf4 \
+\cf9                             \}\cf4 \
+\cf9                         \}\cf4 \
+\cf9                     \}.padding()\cf4 \
+\cf9                 \}\cf4 \
+\cf9                 .onAppear \{ motor.alFinalizarCiclo = \{ generarCiclo(); motor.iniciarCiclo(variantes: listaBase) \}; generarCiclo() \}\cf4 \
+\cf9                 .sheet(isPresented: $mostrandoShare) \{ if let url = fileUrl \{ ShareSheet(activityItems: [url]) \} \}\cf4 \
+\cf9             \}\cf4 \
+\cf9             \cf4 \
+\cf9             // --- L\'d3GICA MUSICAL MI ---\cf4 \
+\
+\cf9             func generarCiclo() \{\cf4 \
+\cf9                 var nuevas: [VarianteMI] = []; var nBase = Int.random(in: 55...65)\cf4 \
+\cf9                 let estructuras = ["P5a-P7a", "P5d-P7d", "P5a-P7d", "P5d-P7a", "P7a-P5a", "P7d-P5d", "P7a-P5d", "P7d-P5a"].shuffled()\cf4 \
+\cf9                 for i in 0..<8 \{\cf4 \
+\cf9                     let mod = (nBase % 12 + 12) % 12; let h = [0, 3, 6, 9].contains(mod) ? 1 : ([1, 4, 7, 10].contains(mod) ? 2 : 3)\cf4 \
+\cf9                     nuevas.append(VarianteMI(nombre: estructuras[i], notas: calcularNotas(nBase, estructuras[i]), hilera: h))\cf4 \
+\cf9                     nBase += (h == 1 ? [1, -2].randomElement()! : (h == 3 ? [-1, 2].randomElement()! : [1, -1, 2, -2].randomElement()!))\cf4 \
+\cf9                 \}\cf4 \
+\cf9                 listaBase = nuevas; motor.varianteActual = nuevas[0]\cf4 \
+\cf9             \}\cf4 \
+\
+\cf9             func calcularNotas(_ nBase: Int, _ nombre: String) -> [Int] \{\cf4 \
+\cf9                 let nP5 = (0..<4).map \{ nBase + ($0 * 5) \}\cf4 \
+\cf9                 let nP7 = (0..<4).map \{ (nBase - 3) + ($0 * 7) \}\cf4 \
+\cf9                 let nP7_i = (0..<4).map \{ nBase + ($0 * 7) \}\cf4 \
+\cf9                 let nP5_i = (0..<4).map \{ (nBase + 3) + ($0 * 5) \}\cf4 \
+\cf9                 switch nombre \{\cf4 \
+\cf9                 case "P5a-P7a": return nP5 + nP7\cf4 \
+\cf9                 case "P5d-P7d": return Array(nP5.reversed()) + Array(nP7.reversed())\cf4 \
+\cf9                 case "P5a-P7d": return nP5 + Array(nP7.reversed())\cf4 \
+\cf9                 case "P5d-P7a": return Array(nP5.reversed()) + nP7\cf4 \
+\cf9                 case "P7a-P5a": return nP7_i + nP5_i\cf4 \
+\cf9                 case "P7d-P5d": return Array(nP7_i.reversed()) + Array(nP5_i.reversed())\cf4 \
+\cf9                 case "P7a-P5d": return nP7_i + Array(nP5_i.reversed())\cf4 \
+\cf9                 case "P7d-P5a": return Array(nP7_i.reversed()) + nP5_i\cf4 \
+\cf9                 default: return nP5 + nP7\cf4 \
+\cf9                 \}\cf4 \
+\cf9             \}\cf4 \
+\
+\cf9             func formatear(_ n: Int) -> String \{\cf4 \
+\cf9                 let nombres = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]\cf4 \
+\cf9                 return "\\(nombres[(n % 12 + 12) % 12])\\((n / 12) - 1)"\cf4 \
+\cf9             \}\cf4 \
+\cf9             \cf4 \
+\cf9             func colorParaHilera(_ h: Int) -> Color \{ switch h \{ case 1: return .red; case 2: return .gray; default: return .blue \} \}\cf4 \
+\cf9             func colorearNombre(_ n: String) -> Text \{\cf4 \
+\cf9                 var t = Text(""); let partes = n.components(separatedBy: "-")\cf4 \
+\cf9                 for (idx, p) in partes.enumerated() \{\cf4 \
+\cf9                     for char in p \{\cf4 \
+\cf9                         let s = String(char); let color: Color = (s == "7" || s == "d") ? .red : ((s == "5" || s == "a") ? .green : .primary)\cf4 \
+\cf9                         t = t + Text(s).foregroundColor(color)\cf4 \
+\cf9                     \}\cf4 \
+\cf9                     if idx == 0 \{ t = t + Text("-").foregroundColor(.orange) \}\cf4 \
+\cf9                 \}\cf4 \
+\cf9                 return t\cf4 \
+\cf9             \}\cf4 \
+\cf9             func colorPorDireccion(_ n: String, bloque: Int) -> Color \{ n.components(separatedBy: "-")[bloque - 1].contains("a") ? .green : .red \}\cf4 \
+\cf9             \cf4 \
+\cf9             func copiarCodigo() \{\cf4 \
+\cf9                 UIPasteboard.general.string = CodigoFuenteRepo.textoCompleto\cf4 \
+\cf9                 withAnimation \{ copiadoExitoso = true \}\cf4 \
+\cf9                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) \{ copiadoExitoso = false \}\cf4 \
+\cf9             \}\cf4 \
+\cf9             \cf4 \
+\cf9             func exportarTodo() \{\cf4 \
+\cf9                 let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sesion_MI.txt")\cf4 \
+\cf9                 var con = "--- SESI\'d3N SISTEMA MI ---\\n\\n"\cf4 \
+\cf9                 for (idx, v) in listaBase.enumerated() \{ con += "\\(idx+1). \\(v.nombre) [H\\(v.hilera)] -> \\(v.notas.map\{formatear($0)\}.joined(separator: " "))\\n" \}\cf4 \
+\cf9                 try? con.write(to: url, atomically: true, encoding: .utf8)\cf4 \
+\cf9                 self.fileUrl = url; self.mostrandoShare = true\cf4 \
+\cf9             \}\cf4 \
+\cf9         \}\cf4 \
+\
+\cf9         // --- 4. COMPONENTES ---\cf4 \
+\
+\cf9         struct NotaCelda: View \{\cf4 \
+\cf9             let nota: String; let activo: Bool; let color: Color; let acentuada: Bool\cf4 \
+\cf9             var body: some View \{\cf4 \
+\cf9                 Text(nota)\cf4 \
+\cf9                     .font(.system(size: activo ? 18 : 14, weight: acentuada ? .heavy : .bold, design: .monospaced))\cf4 \
+\cf9                     .foregroundColor(activo ? .white : (acentuada ? color.opacity(0.8) : color))\cf4 \
+\cf9                     .frame(maxWidth: .infinity).frame(height: 40)\cf4 \
+\cf9                     .background(activo ? color : (acentuada ? color.opacity(0.1) : Color.clear))\cf4 \
+\cf9                     .cornerRadius(8)\cf4 \
+\cf9                     .overlay(\cf4 \
+\cf9                         RoundedRectangle(cornerRadius: 8)\cf4 \
+\cf9                             .stroke(acentuada ? Color.white.opacity(0.6) : Color.clear, lineWidth: acentuada ? 2 : 0)\cf4 \
+\cf9                     )\cf4 \
+\cf9                     .scaleEffect(acentuada && activo ? 1.15 : 1.0)\cf4 \
+\cf9             \}\cf4 \
+\cf9         \}\cf4 \
+\
+\cf9         struct ShareSheet: UIViewControllerRepresentable \{\cf4 \
+\cf9             var activityItems: [Any]\cf4 \
+\cf9             func makeUIViewController(context: Context) -> UIActivityViewController \{ UIActivityViewController(activityItems: activityItems, applicationActivities: nil) \}\cf4 \
+\cf9             func updateUIViewController(_ ui: UIActivityViewController, context: Context) \{\}\cf4 \
+\
+\cf9         \}\cf4 \
+\cf9         """##\cf4 \
+    \}\
+\}\
+}

@@ -39,22 +39,11 @@
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
-/* Begin PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
-		81EA39A42F5CBE0A00DBC968 /* Exceptions for "GeneradorMotorMI" folder in "Copy Bundle Resources" phase from "GeneradorMotorMI" target */ = {
-			isa = PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet;
-			buildPhase = 81438C2A2F5C305C00E612B6 /* Resources */;
-			membershipExceptions = (
-				ContentView.swift,
-			);
-		};
-/* End PBXFileSystemSynchronizedGroupBuildPhaseMembershipExceptionSet section */
-
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		81438C2E2F5C305C00E612B6 /* GeneradorMotorMI */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				81EA39942F5CB52C00DBC968 /* Exceptions for "GeneradorMotorMI" folder in "GeneradorMotorMI" target */,
-				81EA39A42F5CBE0A00DBC968 /* Exceptions for "GeneradorMotorMI" folder in "Copy Bundle Resources" phase from "GeneradorMotorMI" target */,
 			);
 			path = GeneradorMotorMI;
 			sourceTree = "<group>";
