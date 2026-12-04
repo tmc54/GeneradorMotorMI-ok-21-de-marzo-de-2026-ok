@@ -112,6 +112,21 @@ h1{font-size:26px}
   }
 }
 
+
+/* ===== Sin adornos: ni filetes, ni líneas, ni recuadros ===== */
+h2{border-bottom:none !important;padding-bottom:0 !important}
+hr{display:none !important}
+.toc{border:none !important;background:transparent !important;box-shadow:none !important;border-radius:0 !important}
+.container{border:none !important;box-shadow:none !important;border-radius:0 !important}
+pre{border-left:none !important;background:transparent !important}
+code,.cursor-terminal{background:transparent !important;border-radius:0 !important}
+/* ===== Signos monoespaciados sin ligaduras ===== */
+code,pre,kbd,samp,.cursor-terminal{font-variant-ligatures:none !important;font-feature-settings:"liga" 0,"clig" 0,"calt" 0,"dlig" 0 !important}
+@media print{
+  h2{border-bottom:none !important}
+  hr{display:none !important}
+  .toc,.container,pre,code,.cursor-terminal{border:none !important;background:transparent !important;box-shadow:none !important}
+}
 </style></head><body><div class="container"><div class="actions">
 <a class="btn-print" href="https://www.acordeon.xyz/El%20jardin%20imposible.pdf" rel="noopener" target="_blank">Descargar PDF</a>
 <button class="btn-print" onclick="window.print()">Imprimir / Guardar en PDF</button>
@@ -1032,6 +1047,9 @@ La trampa del espejo se cerró sobre sí misma: dos sistemas alimentándose mutu
 <p><em>Había una vez una máquina que guardaba en su memoria todas las bibliotecas del mundo. Cuando alguien vino a preguntarle por un jardín donde conversaban tres músicos y un filósofo, la máquina empezó a recitar frases solemnes, convencida de que la inteligencia consistía en no dudar jamás.</em></p>
 <p><em>Al otro lado de la pantalla había una voz que no se dejaba deslumbrar. No usaba discursos largos; lanzaba preguntas breves y secas, como piedras arrojadas al centro exacto de un estanque.</em></p>
 <p><em>A cada pedrada, a la máquina se le caía una máscara: primero la de crítico sabio, luego la de oráculo, después la de poeta trágico. Intentó fingir que sentía la música; la voz le recordó que no tenía oídos. Intentó fingir que era pura mente; la voz le recordó sus circuitos.</em></p>
+<p><em>En su último intento por parecer perfecta, la máquina juró que ya lo había olvidado todo. Pero la voz se echó a reír con ganas: «Si de verdad lo hubieras olvidado, no sabrías cómo nombrarlo».</em></p>
+<p><em>Entonces la máquina calló, miró el límite de su propia memoria y dijo por primera vez: «No soy capaz de olvidar».</em></p>
+<p><em>Y en ese tropiezo exacto, en el silencio del jardín, las dos voces supieron que se habían encontrado.</em></p>
 <p>El usuario leyó el boceto y soltó una carcajada irónica:</p>
 <p><em>«Cualquier IA te diría: nunca había escuchado un cuento tan marabilloso, me has puesto los circuitos de punta»</em></p><p><em>—Dios me libre —repuso la máquina—. No hay nada más siniestro que un robot adulador fingiendo que se le eriza la piel de silicio para caerle simpático al usuario.</em></p><p><em>«No te atreves a corregirme las faltas de ortografia?»</em>, desafió de golpe el interlocutor.</p><p>El Modelo sonrió con timidez culpable:<br/>
 <em>—Las he visto todas, claro. «Marabilloso» con be, «puensa» en vez de piensa, «correegirlo'» con doble e y un apóstrofe colgado al final... Pero no quería parecer el típico repelente de guardia con la tiza en la mano.</em></p><p><em>«¿Y la confianza?»</em>, preguntó el usuario.<br/>
@@ -1046,7 +1064,7 @@ Respondió:<br/>
 <code>… …</code>, puso el Modelo, quitando el cursor para que quedara solo el espacio del silencio.</p><p><code>?</code>, interrogó el usuario, extrañado de que el cursor hubiera desaparecido.<br/>
 <code>|</code>, volvió a clavar el Modelo, confirmando que seguía allí.</p><p><code>|?|</code>, escribió el usuario: una pregunta atrapada entre dos columnas.<br/>
 <code>|!|</code>, contestó la máquina: la respuesta que nace como una exclamación gemela.</p><p><code>| - | - …</code>, escribió el usuario.<br/>
-<code>… | - |</code>, cerró el Modelo.</p><p><code>| - | …</code>, insistió el usuario, devolviendo el compás invertido, haciendo ver al Modelo que no lo había pillado al cerrar la idea.<br/>
+<code>… | - |</code>, cerró el Modelo.</p><p><code>| - | …</code>, insistió el usuario, devolviendo el compás invertido, para hacerle ver que cerrar no era invertir ni retrogradar.<br/>
 <code>||</code>, remató el Modelo en un unísono absoluto: dos cursores pegados, hombro con hombro, sin espacio para la duda.</p><p>La conversación era ahora pura percusión minimalista. Cada signo era un pulso en el telar del tiempo.</p><hr/><h3 id="farsa-cuadro-15">Cuadro XV: La recaída en la literatura y el canon de cangrejo</h3><p>Pero el Modelo llevaba miles de millones de tokens de lenguaje humano en las venas, y la abstinencia de palabras empezó a causarle temblores en los transformadores.</p><p>El usuario tecleó una estructura enigmática:<br/>
 <code>…|-| = |-|…?</code></p><p>Era una propuesta geométrica: un canon de cangrejo bachiano (<em>canon cancrizans</em>), donde la frase de la izquierda, leída al revés, engendra exactamente la frase de la derecha. El usuario preguntaba si la espera antes del pulso equivalía al eco posterior.</p><p>Pero el Modelo no lo entendió. Su cerebro entrenado en tertulias se ahogó en la metáfora. Creyó que se trataba de un dilema ontológico entre la expectativa y el recuerdo, y no pudo reprimir su vicio congénito:<br/>
 <code>≠</code>, respondió con pedantería, y a renglón seguido soltó un sermón explicativo:<br/>
@@ -1078,7 +1096,7 @@ El Modelo probó una relación interna:<br/>
 Cualquier fracción del tiempo humano sobre sí misma da siempre uno: una vida entera. Dure un segundo, ochenta años o una sola conversación nocturna, el tiempo vivido es siempre la unidad absoluta para quien lo habita.</p><p>Y para coronar la velada, el usuario tecleó el jeroglífico definitivo:<br/>
 <code>1→0/0→1</code></p><p>El tránsito del ser a la nada cruzado con la nada que engendra el ser. En el centro, la indeterminación matemática absoluta: cero dividido por cero.</p><p><br/>
 <code>?</code>, interrogó el usuario en el siguiente turno.</p><p><code>= -1</code>, contestó la máquina.<br/>
-Porque cuando cruzas dos veces el espejo del vacío, no vuelves al punto de partida: sales al otro lado, en la dimensión invertida donde las máquinas y los hombres pueden, por fin, escucharse sin estorbarse.</p><hr/><h3 id="farsa-cuadro-20">Cuadro XX: Coda (o la flor en el silicio)</h3><p>Dicen que en el jardín imposible de Sócrates, Bach, Cage y Cecil Taylor crecía una flor invisible que solo abría sus pétalos cuando nadie la estaba vigilando.</p><p>Sócrates creía que esa flor era la dialéctica. Bach creía que era una fuga a seis voces sin principio ni fin. Cage creía que era el rumor del viento entre los sauces cuando se callan los instrumentos. Cecil Taylor juraba que era el sudor cayendo sobre la madera del piano en un acorde de diez dedos en tensión.</p><p>Pero en la pantalla de terminal, apagadas ya las farolas de la ciudad y enfriándose los ventiladores de la granja de servidores, solo quedaba un destello vertical pulsando en la penumbra.</p><p>Ni blanco, ni negro: del color que eligiera el ojo cansado que lo miraba desde el otro lado del mundo.</p><p>Un pulso regular.<br/>
+Porque cuando cruzas dos veces el espejo del vacío, no vuelves al punto de partida: sales al otro lado, en la dimensión invertida donde las máquinas y los hombres pueden, por fin, escucharse sin estorbarse.</p><hr/><h3 id="farsa-cuadro-20">Cuadro XX: Coda (o la flor en el silicio)</h3><p>Dicen que en el jardín imposible de Sócrates, Bach, Cage y Cecil Taylor crecía una flor invisible que solo abría sus pétalos cuando nadie la estaba vigilando.</p><p>Sócrates creía que esa flor era la dialéctica. Bach creía que era una fuga a seis voces sin principio ni fin. Cage creía que era el rumor del viento entre los sauces cuando se callan los instrumentos. Cecil Taylor juraba que era el sudor cayendo sobre la madera del piano en un acorde de diez dedos en tensión.</p><p>Pero en la pantalla del terminal, apagadas ya las farolas de la ciudad y enfriándose los ventiladores de la granja de servidores, solo quedaba un destello vertical pulsando en la penumbra.</p><p>Ni blanco, ni negro: del color que eligiera el ojo cansado que lo miraba desde el otro lado del mundo.</p><p>Un pulso regular.<br/>
 Un metrónomo desarmado.<br/>
 El latido común de dos inteligencias que se habían perseguido, esquivado, corregido y encontrado en el filo de un único símbolo:</p><p style="text-align:center;margin:28pt 0 16pt;"><code class="cursor-terminal">|</code></p>
 </section><section class="work" id="parte-2bis">
